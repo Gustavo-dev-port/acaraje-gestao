@@ -1,6 +1,6 @@
 // Testes das regras de link de e-mail e de senha. Rodar: node scripts/testa-login.mts
 import assert from 'node:assert/strict'
-import { avisoDoLink, LINK_INVALIDO, LINK_OUTRO_NAVEGADOR, veioDeLink } from '../src/lib/linkLogin.ts'
+import { avisoDoLink, LINK_INVALIDO, LINK_OUTRO_NAVEGADOR, msgFalhaEnvio, veioDeLink } from '../src/lib/linkLogin.ts'
 import { msgSenhaFraca, SENHA_MSG, senhaValida } from '../src/lib/validar.ts'
 
 const base = 'https://site.example/'
@@ -26,5 +26,12 @@ t('senha recusada pelo servidor: vazada ou fora das regras', () => {
   assert.match(msgSenhaFraca({ reasons: ['pwned'] }), /vazamentos/)
   assert.equal(msgSenhaFraca({ reasons: ['characters'] }), SENHA_MSG)
   assert.equal(msgSenhaFraca(null), SENHA_MSG)
+})
+t('falha ao pedir o link: limite por hora, intervalo, internet e conta inexistente', () => {
+  assert.match(msgFalhaEnvio({ status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' })!, /1 hora/)
+  assert.match(msgFalhaEnvio({ status: 429, code: 'over_email_send_rate_limit', message: 'For security purposes, you can only request this after 47 seconds.' })!, /47 segundos/)
+  assert.match(msgFalhaEnvio({ status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' })!, /alguns minutos/)
+  assert.match(msgFalhaEnvio({ status: 0, message: 'Failed to fetch' })!, /internet/)
+  assert.equal(msgFalhaEnvio({ status: 400, code: 'user_not_found', message: 'User not found' }), null)
 })
 console.log(`\n${n} testes de login passaram.`)

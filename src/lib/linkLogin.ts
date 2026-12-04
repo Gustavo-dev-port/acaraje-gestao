@@ -13,6 +13,21 @@ function parametros(url: URL): URLSearchParams {
   return todos
 }
 
+/**
+ * O que dizer quando o pedido do link falha de verdade (limite de envios, sem internet).
+ * Devolve null para os outros erros: a tela responde igual para conta que existe ou não.
+ */
+export function msgFalhaEnvio(erro: { status?: number; code?: string; message: string }): string | null {
+  if (erro.status === 429 || /rate limit/i.test(erro.message)) {
+    const segundos = /after (\d+) seconds?/i.exec(erro.message)?.[1]
+    if (segundos) return `Acabamos de receber um pedido. Espere ${segundos} segundos e tente de novo.`
+    if (erro.code === 'over_email_send_rate_limit') return 'O limite de e-mails do sistema foi atingido. Espere cerca de 1 hora e tente de novo, clicando uma vez só.'
+    return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'
+  }
+  if (erro.status === 0 || /fetch|network/i.test(erro.message)) return 'Não consegui falar com o sistema. Confira a internet e tente de novo.'
+  return null
+}
+
 /** O endereço trouxe resposta do servidor de login? */
 export function veioDeLink(href: string): boolean {
   const p = parametros(new URL(href))

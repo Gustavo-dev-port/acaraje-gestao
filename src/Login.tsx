@@ -3,18 +3,27 @@ import { supabase } from '@/supabase'
 import { Button } from '@/ui/Button'
 import { Logo } from '@/ui/Logo'
 import { Aviso, campoCls, Rotulo } from '@/ui/kit'
-import { LIMITE, SENHA_MIN, SENHA_MSG } from '@/lib/validar'
+import { LIMITE, msgSenhaFraca, SENHA_MSG, senhaValida } from '@/lib/validar'
+import { noProgramaWindows } from '@/lib/linkLogin'
 
 // dica para o gerenciador de senhas do navegador
 const DICA_SENHA = { novo: 'new-password', atual: 'current-password' }
 
-export default function Login() {
+interface Props {
+  /** abre direto em "Esqueci minha senha" */
+  recuperar?: boolean
+  /** aviso vindo de um link de e-mail que não funcionou */
+  aviso?: string | null
+  onVoltar?: () => void
+}
+
+export default function Login({ recuperar = false, aviso = null, onVoltar }: Props) {
   const [primeiro, setPrimeiro] = useState(false) // primeiro acesso: criar a senha
-  const [esqueci, setEsqueci] = useState(false) // recuperar a senha por e-mail
+  const [esqueci, setEsqueci] = useState(recuperar) // recuperar a senha por e-mail
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ texto: string; tipo: 'erro' | 'ok' } | null>(null)
+  const [msg, setMsg] = useState<{ texto: string; tipo: 'erro' | 'ok' } | null>(aviso ? { texto: aviso, tipo: 'erro' } : null)
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -27,14 +36,15 @@ export default function Login() {
       if (error && (error.status === 429 || error.status === 0 || /rate|fetch|network/i.test(error.message))) setMsg({ texto: 'Não consegui enviar agora. Espere alguns minutos e tente de novo.', tipo: 'erro' })
       else setMsg({ texto: 'Se este e-mail tem acesso, enviamos um link para criar uma nova senha. Abra o link neste mesmo aparelho e navegador. Confira também o spam.', tipo: 'ok' })
     } else if (primeiro) {
-      if (senha.length < SENHA_MIN) {
+      if (!senhaValida(senha)) {
         setBusy(false)
         return setMsg({ texto: SENHA_MSG, tipo: 'erro' })
       }
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: senha })
       // Mensagem única de propósito: dizer "não foi convidado" revelaria quais e-mails têm convite.
-      if (error) setMsg({ texto: 'Não consegui criar o acesso. Confira o e-mail e a senha e peça ao dono para conferir o convite.', tipo: 'erro' })
-      else if (!data.session) setMsg({ texto: 'Quase lá! Abra o e-mail que enviamos e confirme para poder entrar.', tipo: 'ok' })
+      if (error?.code === 'weak_password') setMsg({ texto: msgSenhaFraca(error), tipo: 'erro' })
+      else if (error) setMsg({ texto: 'Não consegui criar o acesso. Confira o e-mail e a senha e peça ao dono para conferir o convite.', tipo: 'erro' })
+      else if (!data.session) setMsg({ texto: 'Quase lá! Abra o e-mail que enviamos e confirme. Depois volte aqui e entre com seu e-mail e senha.', tipo: 'ok' })
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha })
       if (error) setMsg({ texto: 'E-mail ou senha incorretos.', tipo: 'erro' })
@@ -53,7 +63,7 @@ export default function Login() {
         <h1 className="font-display text-secao font-semibold">{esqueci ? 'Esqueci minha senha' : primeiro ? 'Primeiro acesso' : 'Entrar'}</h1>
         <div className="pesponto" aria-hidden />
         {esqueci && <p className="text-legenda text-muted-foreground">Digite o seu e-mail e enviaremos um link para criar uma nova senha.</p>}
-        {primeiro && <p className="text-legenda text-muted-foreground">Use o e-mail que o dono convidou e crie uma senha.</p>}
+        {primeiro && <p className="text-legenda text-muted-foreground">Use o e-mail que o dono convidou e crie uma senha. {SENHA_MSG}</p>}
         <div>
           <Rotulo htmlFor="email">E-mail</Rotulo>
           <input id="email" type="email" autoComplete="username" required maxLength={LIMITE.email} value={email} onChange={(e) => setEmail(e.target.value)} className={`${campoCls} mt-2`} />
@@ -64,11 +74,18 @@ export default function Login() {
         </div>}
         {msg && <Aviso tipo={msg.tipo === 'erro' ? 'erro' : 'ok'} className="py-3">{msg.texto}</Aviso>}
         <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Aguarde…' : esqueci ? 'Enviar link' : primeiro ? 'Criar acesso' : 'Entrar'}</Button>
-        <button type="button" className="mx-auto block h-12 text-legenda font-semibold text-primary underline underline-offset-4" onClick={() => { setPrimeiro(esqueci ? false : !primeiro); setEsqueci(false); setMsg(null) }}>
+        <button type="button" className="mx-auto block h-12 text-legenda font-semibold text-primary underline underline-offset-4" onClick={() => { setPrimeiro(esqueci ? false : !primeiro); setEsqueci(false); setMsg(null); if (esqueci) onVoltar?.() }}>
           {esqueci || primeiro ? 'Voltar para entrar' : 'Primeiro acesso'}
         </button>
         {!primeiro && !esqueci && (
-          <button type="button" className="mx-auto block h-10 text-legenda font-semibold text-muted-foreground underline underline-offset-4" onClick={() => { setEsqueci(true); setMsg(null) }}>
+          <button type="button" className="mx-auto block h-10 text-legenda font-semibold text-muted-foreground underline underline-offset-4" onClick={() => {
+            // no programa de Windows o link do e-mail abre no navegador comum, então o pedido também tem de ser feito lá
+            if (noProgramaWindows()) {
+              window.open(window.location.origin + window.location.pathname + '#recuperar', '_blank')
+              return setMsg({ texto: 'Abri o seu navegador. Peça o link e crie a senha nova por lá; depois volte e entre aqui.', tipo: 'ok' })
+            }
+            setEsqueci(true); setMsg(null)
+          }}>
             Esqueci minha senha
           </button>
         )}

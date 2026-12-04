@@ -60,7 +60,7 @@ O Pages não aplica os cabeçalhos do `netlify.toml`. O build injeta a mesma CSP
    - o local, `http://localhost:5173/`.
 
    Sem isso, o link de "esqueci minha senha" não funciona. Cadastre **antes** de publicar a versão com PKCE.
-2. **Política de senha** (Supabase → Authentication → Providers → Email): mínimo de 10 e proteção contra senhas vazadas. O site só confere o tamanho.
+2. **Política de senha** (Supabase → Authentication → Providers → Email): mínimo de 10, com minúsculas, maiúsculas, números e símbolos, e proteção contra senhas vazadas (só no plano Pro). O site confere o tamanho e os quatro grupos antes de enviar.
 3. **Tempo de vida do login** (Authentication → Sessions): confira o tempo do token e a rotação do refresh token.
 4. **Dependabot**: habilite no repositório do GitHub para os pull requests passarem a chegar.
 5. **Aviso aos usuários**: o link de recuperação precisa ser aberto no mesmo aparelho e navegador em que foi pedido (limitação do PKCE). A tela de "esqueci minha senha" já avisa.

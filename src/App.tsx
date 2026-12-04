@@ -4,7 +4,8 @@ import { supabase, type Role } from '@/supabase'
 import { AppProvider } from '@/lib/ctx'
 import { limparRecuperacao, marcarRecuperacao, recuperacaoPendente } from '@/lib/recuperacao'
 import { usePath } from '@/lib/router'
-import { Toaster } from '@/lib/toast'
+import { Toaster, toast } from '@/lib/toast'
+import { avisoDoLink, HREF_INICIAL, LINK_INVALIDO, pediuRecuperacao, veioDeLink } from '@/lib/linkLogin'
 import { Button } from '@/ui/Button'
 import { Logo } from '@/ui/Logo'
 import Login from './Login'
@@ -45,6 +46,29 @@ export default function App() {
   // Chegou pelo link de "esqueci a senha"? O supabase-js troca o código do link por uma sessão e avisa com o evento
   // PASSWORD_RECOVERY (antes de getSession responder). A marca fica guardada até a senha ser trocada ou a pessoa sair.
   const [recuperando, setRecuperando] = useState(recuperacaoPendente)
+  const [querRecuperar, setQuerRecuperar] = useState(pediuRecuperacao) // veio do programa de Windows
+  const [avisoLink, setAvisoLink] = useState<string | null>(null)
+
+  const sairDaRecuperacao = () => {
+    setQuerRecuperar(false); setAvisoLink(null)
+    try { window.history.replaceState(null, '', window.location.pathname) } catch { /* sem history */ }
+  }
+
+  // Link de e-mail que não funcionou: avisa e tira da barra de endereço o que veio nele (pode haver token).
+  useEffect(() => {
+    if (!veioDeLink(HREF_INICIAL)) return
+    let vivo = true
+    Promise.resolve(supabase.auth.initialize?.()).catch(() => null).then(async () => {
+      const aviso = avisoDoLink(HREF_INICIAL, window.location.href)
+      if (!aviso || !vivo) return
+      try { window.history.replaceState(null, '', window.location.pathname) } catch { /* sem history */ }
+      const { data } = await supabase.auth.getSession()
+      if (!vivo) return
+      if (data.session) toast.erro('O link do e-mail não funcionou.', aviso)
+      else setAvisoLink(aviso)
+    })
+    return () => { vivo = false }
+  }, [])
 
   useEffect(() => {
     supabase.auth.getSession()
@@ -82,7 +106,8 @@ export default function App() {
 
   let corpo
   if (!pronto) corpo = <div className="flex min-h-screen items-center justify-center text-corpo text-muted-foreground">Carregando…</div>
-  else if (!session) corpo = <Login />
+  else if (querRecuperar && !(recuperando && session)) corpo = <Login recuperar onVoltar={sairDaRecuperacao} />
+  else if (!session) corpo = <Login key={avisoLink ?? 'entrar'} recuperar={avisoLink === LINK_INVALIDO} aviso={avisoLink} onVoltar={() => setAvisoLink(null)} />
   else if (recuperando) corpo = <NovaSenha onConcluir={() => { limparRecuperacao(); setRecuperando(false) }} />
   else if (semVinculo) {
     corpo = (

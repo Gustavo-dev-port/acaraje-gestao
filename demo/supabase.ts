@@ -52,6 +52,7 @@ const revenues = [
   { id: 'v3', date: iso(3), gross_cents: 365000, discounts_cents: 5000, orders: 71 }, { id: 'v4', date: mesPassado(10), gross_cents: 2900000, discounts_cents: 50000, orders: 560 },
 ]
 const DB: Record<string, Record<string, unknown>[]> = {
+  companies: [{ id: C, trade_name: 'Cantinho do Acarajé' }],
   categories, suppliers, expenses, revenues,
   category_goals: [{ category_id: 'p1', monthly_limit_cents: 600000 }, { category_id: 'p2', monthly_limit_cents: 300000 }, { category_id: 'p4', monthly_limit_cents: 500000 }],
   recurrences: [
@@ -64,9 +65,9 @@ const DB: Record<string, Record<string, unknown>[]> = {
   ],
   member_invites: [{ id: 'i1', email: 'novo@exemplo.com', role: 'socio' }],
   ingredients: [{ id: 'g1', name: 'Camarão seco', unit: 'kg', active: true }, { id: 'g2', name: 'Feijão-fradinho', unit: 'kg', active: true }, { id: 'g3', name: 'Azeite de dendê', unit: 'l', active: true }],
-  ingredient_prices: [{ ingredient_id: 'g1', date: iso(2), unit_cost_cents: 9000 }, { ingredient_id: 'g2', date: iso(2), unit_cost_cents: 1000 }, { ingredient_id: 'g3', date: iso(2), unit_cost_cents: 2500 }],
+  ingredient_prices: [{ id: 'pr1', ingredient_id: 'g1', date: iso(2), unit_cost_cents: 9000 }, { id: 'pr2', ingredient_id: 'g2', date: iso(2), unit_cost_cents: 1000 }, { id: 'pr3', ingredient_id: 'g3', date: iso(2), unit_cost_cents: 2500 }],
   products: [{ id: 'f1', name: 'Acarajé completo', kind: 'cozinha', menu_category: 'Acarajés', sale_price_cents: 1800, target_cmv: 30, instructions: null, version: 1, active: true }],
-  recipe_items: [{ product_id: 'f1', ingredient_id: 'g1', quantity: 30, unit: 'g' }, { product_id: 'f1', ingredient_id: 'g2', quantity: 80, unit: 'g' }, { product_id: 'f1', ingredient_id: 'g3', quantity: 20, unit: 'ml' }],
+  recipe_items: [{ id: 'ri1', product_id: 'f1', ingredient_id: 'g1', quantity: 30, unit: 'g' }, { id: 'ri2', product_id: 'f1', ingredient_id: 'g2', quantity: 80, unit: 'g' }, { id: 'ri3', product_id: 'f1', ingredient_id: 'g3', quantity: 20, unit: 'ml' }],
   stock_balance: [
     { ingredient_id: 'g1', name: 'Camarão seco', unit: 'kg', active: true, min_stock: 2, balance: 1.5, last_movement: iso(1), below_min: true, stock_value_cents: 13500 },
     { ingredient_id: 'g2', name: 'Feijão-fradinho', unit: 'kg', active: true, min_stock: 5, balance: 12, last_movement: iso(3), below_min: false, stock_value_cents: 12000 },
@@ -92,6 +93,9 @@ function builder(table: string) {
       if (prop === 'single' || prop === 'maybeSingle') return () => { one = true; return api }
       if (prop === 'insert' || prop === 'upsert') return () => { rows = [{ id: 'novo-' + Date.now() }]; return api }
       if (prop === 'update' || prop === 'delete') return () => { rows = []; return api }
+      // paginação: o suficiente para as leituras em partes pararem (cada tabela fictícia cabe numa página)
+      if (prop === 'range') return (de: number, ate: number) => { rows = rows.slice(de, ate + 1); return api }
+      if (prop === 'gt') return (coluna: string) => { if (coluna === 'id') rows = []; return api }
       return () => api // eq, is, in, gte, lte, neq, not, order, limit, select…
     },
   })
@@ -103,7 +107,7 @@ export const supabase = {
   rpc: () => Promise.resolve({ data: 0, error: null }),
   channel: () => { const c = { on: () => c, subscribe: () => c }; return c },
   removeChannel: () => undefined,
-  storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({}), createSignedUrl: async () => ({ data: null }) }) },
+  storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({}), createSignedUrl: async () => ({ data: null }), download: async () => ({ data: new Blob(['demo']), error: null }) }) },
   auth: {
     getSession: async () => ({ data: { session: { user: { id: 'u1', email: 'comercial@cantinhodoacaraje.com' } } } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),

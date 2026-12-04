@@ -27,7 +27,8 @@ Outros cartões úteis: **Versions and previews** (publicações automáticas pe
    - Salve.
 4. **Sign In / Providers** (ou **Providers → Email**):
    - Deixe **Confirm email** ligado.
-   - Em **Minimum password length** coloque **8** (ou mais).
+   - Em **Minimum password length** coloque **10** (ou mais).
+   - Em **Password requirements** escolha letras minúsculas, maiúsculas, números e símbolos (é o que o site exige).
    - Ligue **Prevent use of leaked passwords** se a opção aparecer (em alguns planos fica indisponível; sem problema).
 5. Salve.
 

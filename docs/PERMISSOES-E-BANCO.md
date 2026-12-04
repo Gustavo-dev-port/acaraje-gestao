@@ -56,34 +56,42 @@ Leitura: qualquer membro. Escrita:
 | `generate_recurrences` / `generate_recurrences_range` | Cria as contas fixas do mês (ou de um período) sem duplicar (índice único `ux_expenses_recurrence_month`). |
 | `save_recipe` | Salva uma ficha técnica inteira de uma vez (tudo ou nada). |
 | `accept_invites` | Vincula quem entrou à empresa conforme o convite. |
-| `set_expenses_status` | Confirma (ou desfaz a confirmação de) várias contas de uma vez, com status e valor de cada uma, numa só transação: todas mudam ou nenhuma. Usada pela tela Contas. **Pendente de aplicação**, veja abaixo. |
+| `set_expenses_status` | Confirma (ou desfaz a confirmação de) várias contas de uma vez, com status e valor de cada uma, numa só transação: todas mudam ou nenhuma. Usada pela tela Contas. |
+| `import_statement` | Grava um extrato importado de uma vez (tudo ou nada). Usada pela tela Importar extrato. |
+| `record_stock_counts` | Grava a contagem de estoque. Usada pela tela Estoque. |
 
 Outros gatilhos de integridade: `guard_ingredient_unit` (impede trocar a unidade de um insumo já usado) e `guard_category_depth` (categoria só tem 2 níveis).
 
 ## Migrações aplicadas
 
-Estão **só no Supabase** (não há arquivo `.sql` de cada uma no repositório). Ordem:
+São 24, todas aplicadas no banco. Os arquivos `.sql` ficam em `supabase/migrations/` do repositório principal (privado), e não neste. Em 04/12/2026 eles foram comparados com o texto guardado no banco e conferiam (sem contar comentários, espaços e pontos e vírgulas).
 
-1. `20261118011945` gestao_core: tabelas, enums, RLS, funções de cargo, Realtime e bucket.
-2. `20261118012718` guard_soft_delete: controle de quem apaga.
-3. `20261118164858` convites_e_perfis: convites, perfis, bloqueio de cadastro sem convite.
-4. `20261118165143` gerar_contas_fixas: contas fixas mensais.
-5. `20261118170709` guard_soft_delete_desfazer: janela de 10 min para desfazer.
-6. `20261118172500` auditoria_seguranca_banco: campos imutáveis, limites do bucket, convite só após confirmar e-mail, revoga `anon`.
-7. `20261118173331` auditoria_integridade_dados: `save_recipe`, unidade, profundidade de categoria, contas fixas por período.
+1. `20261118011945_gestao_core`
+2. `20261118012718_guard_soft_delete`
+3. `20261118164858_convites_e_perfis`
+4. `20261118165143_gerar_contas_fixas`
+5. `20261118170709_guard_soft_delete_desfazer`
+6. `20261118172500_auditoria_seguranca_banco`
+7. `20261118173331_auditoria_integridade_dados`
+8. `20261119181742_set_expenses_status_atomic`
+9. `20261119181753_integridade_empresa_fks`
+10. `20261119181807_autoria_set_null`
+11. `20261119181810_indices_fks`
+12. `20261119181825_convites_expiracao`
+13. `20261119181827_proteger_ultimo_dono`
+14. `20261119181843_trilha_auditoria`
+15. `20261119181845_restricoes_dominio`
+16. `20261119181847_bootstrap_primeiro_dono`
+17. `20261119181903_rls_politicas_separadas`
+18. `20261119181905_nomes_unicos`
+19. `20261119181908_storage_politicas_seguras`
+20. `20261119181921_gerar_contas_agendado`
+21. `20261119181924_guard_edicao_valores`
+22. `20261119182023_validar_constraints`
+23. `20261119182834_estoque`
+24. `20261120023927_rpc_import_statement`
 
-### Migração escrita, ainda NÃO aplicada
-
-8. `20261119000000` set_expenses_status_atomic (arquivo `supabase/migrations/20261119000000_set_expenses_status_atomic.sql`): cria `set_expenses_status` (`security invoker`, só para `authenticated`).
-
-**Aplique antes de publicar o site.** A tela Contas já chama essa função; sem ela, "Confirmar todas" e "Desfazer" falham (nada é gravado pela metade). Como aplicar com segurança:
-
-1. Aplique primeiro num branch do Supabase ou projeto de teste, não direto na produção.
-2. Teste com os três cargos: confirmar uma conta, várias contas e o Desfazer. Os gatilhos `guard_soft_delete` e `guard_immutable` não estão no repositório e podem barrar a troca de `status` ou `amount_cents`. Se barrarem, o erro volta e nada é gravado.
-3. Rode *Advisors* e confira que `anon` não consegue executar a função.
-4. Depois de aplicada, troque "Pendente de aplicação" por "aplicada" nesta página e remova o aviso.
-
-As migrações 1 a 7 foram exportadas do banco em 19/11/2026 para `supabase/migrations/` (arquivos `20261118…`), com o mesmo texto que o banco guarda (conferido por MD5). A fonte de verdade continua sendo o banco: Supabase → *Database → Migrations*, ou `select * from supabase_migrations.schema_migrations;`.
+A fonte de verdade continua sendo o banco: Supabase → *Database → Migrations*, ou `select * from supabase_migrations.schema_migrations;`.
 
 O rascunho antigo `20261112000000_gestao_core.sql` foi removido em 19/11/2026, porque repetia a migração `20261118011945_gestao_core.sql` e quebraria um `supabase db push` ou uma recriação do banco a partir dos arquivos.
 
@@ -92,12 +100,10 @@ O rascunho antigo `20261112000000_gestao_core.sql` foi removido em 19/11/2026, p
 1. Mude por migração (nunca editando tabela solta), com o nome no formato `assunto_curto`.
 2. Teste a regra com os três cargos antes de publicar.
 3. Rode *Advisors* (Supabase → Advisors) e corrija avisos de segurança.
-4. Guarde uma cópia do SQL novo neste repositório em `supabase/migrations/`.
+4. Guarde uma cópia do SQL novo em `supabase/migrations/`, no repositório principal.
 
 ## Pendências conhecidas (opcionais)
 
-- Histórico de alterações (auditoria) dos lançamentos.
-- Índices de chaves estrangeiras e unificação de regras repetidas (desempenho, só importa com muito dado).
+- Tela para consultar o histórico de alterações: o banco já grava em `audit_log` as mudanças e exclusões de gastos e faturamento (leitura só por dono e sócio).
 - Testes automáticos das regras por cargo.
-- Confirmar vários gastos de uma vez: a correção (`set_expenses_status`) está escrita, mas ainda não foi aplicada no banco.
 - A tela "Estoque" usa `stock_movements`, `stock_balance` e `record_stock_counts` (migration `estoque`, aplicada no banco): todos veem o saldo e lançam entrada, saída e perda; só dono e sócio fazem contagem (ajuste) e definem o mínimo.

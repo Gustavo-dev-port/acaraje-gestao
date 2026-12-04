@@ -4,7 +4,7 @@ import { Button } from '@/ui/Button'
 import { Logo } from '@/ui/Logo'
 import { Aviso, campoCls, Rotulo } from '@/ui/kit'
 import { LIMITE, msgSenhaFraca, SENHA_MSG, senhaValida } from '@/lib/validar'
-import { noProgramaWindows } from '@/lib/linkLogin'
+import { msgFalhaEnvio, noProgramaWindows } from '@/lib/linkLogin'
 
 // dica para o gerenciador de senhas do navegador
 const DICA_SENHA = { novo: 'new-password', atual: 'current-password' }
@@ -33,7 +33,8 @@ export default function Login({ recuperar = false, aviso = null, onVoltar }: Pro
       if (!email.trim()) { setBusy(false); return setMsg({ texto: 'Digite o seu e-mail.', tipo: 'erro' }) }
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname })
       // falha de verdade (limite de envios, sem internet): avisa. Conta que não existe responde igual a uma que existe, para não revelar quem tem acesso.
-      if (error && (error.status === 429 || error.status === 0 || /rate|fetch|network/i.test(error.message))) setMsg({ texto: 'Não consegui enviar agora. Espere alguns minutos e tente de novo.', tipo: 'erro' })
+      const falha = error ? msgFalhaEnvio(error) : null
+      if (falha) setMsg({ texto: falha, tipo: 'erro' })
       else setMsg({ texto: 'Se este e-mail tem acesso, enviamos um link para criar uma nova senha. Abra o link neste mesmo aparelho e navegador. Confira também o spam.', tipo: 'ok' })
     } else if (primeiro) {
       if (!senhaValida(senha)) {

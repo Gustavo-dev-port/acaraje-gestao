@@ -6,6 +6,7 @@ import { useApp } from '@/lib/ctx'
 import { AppShell } from '@/ui/AppShell'
 import { Button } from '@/ui/Button'
 import { Chip } from '@/ui/kit'
+import CopiaSeguranca from './CopiaSeguranca'
 
 const guardar = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento: vale só nesta visita */ } }
 const ler = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
@@ -35,7 +36,7 @@ export default function Configuracoes() {
   )
 
   return (
-    <AppShell titulo="Configurações" subtitulo="Deixe o app do seu jeito. Vale só para este aparelho.">
+    <AppShell titulo="Configurações" subtitulo="Deixe o app do seu jeito. Texto e tema valem só para este aparelho.">
       <div className="grid max-w-[46rem] gap-6">
         <Bloco titulo="Tamanho do texto" texto="Aumente se estiver difícil de ler. A tela inteira acompanha.">
           <div className="flex flex-wrap gap-3">
@@ -58,6 +59,7 @@ export default function Configuracoes() {
           </dl>
           <Button variant="outline" className="mt-4" onClick={() => supabase.auth.signOut()}><LogOut /> Sair deste aparelho</Button>
         </Bloco>
+        {role === 'dono' && <CopiaSeguranca />}
       </div>
     </AppShell>
   )

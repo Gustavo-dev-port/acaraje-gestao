@@ -21,11 +21,11 @@ Cada linha tem um código (SHA-256 de `data|valor com sinal|descrição normaliz
 ### Quem pode
 Dono, sócio e cargo de confiança importam (`can_log`). Guardar regras e formatos de banco é só de dono e sócio.
 
-## O que depende de você: aplicar a função no banco
+## A função no banco
 
-A tela chama `public.import_statement`. O arquivo está em **`supabase/migrations/20261120090000_rpc_import_statement.sql`** (repositório da raiz) e **não foi aplicado**. Enquanto isso, ao importar a tela mostra "A importação ainda não foi liberada no banco" e não grava nada.
+A tela chama `public.import_statement`, que **já está aplicada no banco**. O arquivo é `supabase/migrations/20261120023927_rpc_import_statement.sql`, no repositório principal (privado). A mensagem "A importação ainda não foi liberada no banco" só aparece se a tela não encontrar a função (por exemplo, num banco novo sem essa migration).
 
-Antes de aplicar, teste num branch do Supabase. A função **nunca foi executada**. Casos a conferir:
+Em 04/12/2026 o banco ainda não tinha nenhuma importação registrada. Casos a conferir, de preferência num ambiente de teste:
 
 1. Arquivo com despesas e uma entrada (faturamento), com o cargo de dono.
 2. O mesmo arquivo de novo: tudo vira "já importada", nada é lançado.

@@ -27,8 +27,13 @@ export default function Equipe() {
   const convidando = useRef(false) // muda na hora; o estado só muda no próximo desenho
 
   const carregar = useCallback(async () => {
-    const m = await supabase.from('company_members').select('user_id, role, profiles(email)').eq('company_id', companyId)
-    setMembros((m.data as unknown as Membro[]) ?? [])
+    // o banco não liga company_members a profiles direto: os e-mails vêm numa segunda consulta
+    const m = await supabase.from('company_members').select('user_id, role').eq('company_id', companyId)
+    const lista = (m.data as unknown as Omit<Membro, 'profiles'>[]) ?? []
+    const p = await supabase.from('profiles').select('id,email').in('id', lista.map((x) => x.user_id))
+    const emails = new Map(((p.data as { id: string; email: string | null }[]) ?? []).map((x) => [x.id, x.email]))
+    if (m.error || p.error) setAviso({ t: 'Não consegui carregar a equipe. Confira a internet e abra a tela de novo.', tipo: 'erro' })
+    setMembros(lista.map((x) => ({ ...x, profiles: { email: emails.get(x.user_id) ?? null } })))
     const i = await supabase.from('member_invites').select('*').eq('company_id', companyId).is('accepted_at', null)
     setConvites((i.data as Convite[]) ?? [])
   }, [companyId])

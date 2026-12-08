@@ -11,7 +11,7 @@ import { ANEXO_ACCEPT, buscarCnpj, enviarAnexo, FORMAS, GASTO_SEL, rotuloForma, 
 import { AppShell } from '@/ui/AppShell'
 import { Button } from '@/ui/Button'
 import { IconeCategoria } from '@/ui/icones'
-import { Aviso, BotaoCategoria, campoCls, CampoValor, Chip, Rotulo } from '@/ui/kit'
+import { Aviso, BotaoCategoria, campoCls, CampoValor, Chip, Janela, Rotulo } from '@/ui/kit'
 
 type Busca = 'idle' | 'buscando' | 'encontrado' | 'offline'
 
@@ -33,9 +33,9 @@ export default function LancarGasto() {
   const [detalhes, setDetalhes] = useState(false)
   const [forma, setForma] = useState<string | null>(null)
   const [nota, setNota] = useState('')
-  const [vencimento, setVencimento] = useState('')
   const [fotos, setFotos] = useState<File[]>([])
-  const [erros, setErros] = useState<{ fornecedor?: string; categoria?: string; valor?: string }>({})
+  const [erros, setErros] = useState<{ data?: string; fornecedor?: string; categoria?: string; valor?: string }>({})
+  const [confirmarConta, setConfirmarConta] = useState<{ modo: 'novo' | 'ver'; ignorarDuplicado: boolean } | null>(null)
   const [duplicado, setDuplicado] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [ultimos, setUltimos] = useState<Gasto[]>([])
@@ -43,11 +43,16 @@ export default function LancarGasto() {
   const refForn = useRef<HTMLInputElement>(null)
   const refValor = useRef<HTMLInputElement>(null)
   const refFoto = useRef<HTMLInputElement>(null)
+  const refData = useRef<HTMLInputElement>(null)
   const travaRef = useRef(false)
+  const confirmadaRef = useRef('') // data e valor da conta a pagar que a pessoa já confirmou
   const criadoRef = useRef<{ nome: string; id: string } | null>(null) // fornecedor criado numa tentativa que não terminou
 
   const hoje = hojeIso()
   const ontem = ontemIso()
+  // data no futuro é conta a pagar; o limite de um ano barra ano digitado errado
+  const futuro = data > hoje
+  const limiteData = `${Number(hoje.slice(0, 4)) + 1}${hoje.slice(4)}`
   const gruposAtivos = grupos.filter((g) => g.active)
   const grupo = grupoId ? catPorId(grupoId) : undefined
   const subs = grupo ? subsDe(grupo.id).filter((s) => s.active) : []
@@ -106,9 +111,9 @@ export default function LancarGasto() {
 
   const limpar = () => {
     setData(hojeIso()); setTexto(''); setForn(null); setBusca('idle'); setAchado(null); setGrupoId(null); setSubId(null)
-    setSugerida(false); setValor(0); setDetalhes(false); setForma(null); setNota(''); setVencimento(''); setFotos([])
+    setSugerida(false); setValor(0); setDetalhes(false); setForma(null); setNota(''); setFotos([])
     if (refFoto.current) refFoto.current.value = ''
-    setErros({}); setDuplicado(false); criadoRef.current = null
+    setErros({}); setDuplicado(false); setConfirmarConta(null); criadoRef.current = null; confirmadaRef.current = ''
     setTimeout(() => refForn.current?.focus(), 0)
   }
 
@@ -123,11 +128,13 @@ export default function LancarGasto() {
     if (salvando) return
     const nome = (forn ? nomeFornecedor(forn) : texto).trim()
     const e: typeof erros = {}
+    if (data > limiteData) e.data = 'Confira a data: ela está mais de um ano à frente.'
     if (!nome) e.fornecedor = 'Escreva para quem você pagou. Pode ser só o nome, ex.: “Feira do sábado”.'
     if (!grupoId) e.categoria = 'Escolha o tipo de gasto tocando em um dos botões acima.'
     if (valor <= 0) e.valor = 'Digite quanto você gastou. Ex.: 150,00'
     setErros(e)
     if (Object.keys(e).length) { if (e.fornecedor) refForn.current?.focus(); else if (e.valor) refValor.current?.focus(); return }
+    if (futuro && confirmadaRef.current !== `${data}|${valor}`) { setConfirmarConta({ modo, ignorarDuplicado }); return }
 
     setSalvando(true)
     let fid = forn?.id
@@ -152,18 +159,20 @@ export default function LancarGasto() {
     }
     const { data: criado, error } = await supabase.from('expenses').insert({
       company_id: companyId, date: data, supplier_id: fid, category_id: subId ?? grupoId, amount_cents: valor,
-      payment_method: forma, invoice_number: nota.trim() || null, due_date: vencimento || null,
-      status: vencimento ? 'Pending' : 'Paid', origin: 'Manual',
+      payment_method: forma, invoice_number: nota.trim() || null, due_date: futuro ? data : null,
+      status: futuro ? 'Pending' : 'Paid', origin: 'Manual',
     }).select('id').single()
     if (error || !criado) { setSalvando(false); return toast.erro('Não consegui salvar o gasto.', 'Confira a internet e tente de novo.') }
     let falhas = 0
     for (const f of fotos) if (!(await enviarAnexo(companyId, criado.id as string, f))) falhas++
     setSalvando(false)
 
-    app.setMes(mesDe(data))
+    // o seletor de mês não vai ao futuro: conta a pagar fica em "Contas do mês"
+    if (!futuro) app.setMes(mesDe(data))
     await app.recarregar()
-    toast.ok('Tudo certo, gasto salvo!', {
-      descricao: falhas ? `${reais(valor)} · ${nome}. ${falhas} foto(s) não subiram.` : `${reais(valor)} · ${nome}`,
+    const resumo = futuro ? `${reais(valor)} · ${nome} · vence ${dataBR(data)}` : `${reais(valor)} · ${nome}`
+    toast.ok(futuro ? 'Conta a pagar salva!' : 'Tudo certo, gasto salvo!', {
+      descricao: falhas ? `${resumo}. ${falhas} foto(s) não subiram.` : resumo,
       acao: { rotulo: 'Desfazer', fn: async () => {
         const r = await supabase.from('expenses').update({ deleted_at: new Date().toISOString() }).eq('id', criado.id)
         if (r.error) toast.erro('Não deu para desfazer.', 'Peça ao dono ou a um sócio para apagar.'); else { toast.ok('Gasto desfeito.'); carregarUltimos() }
@@ -171,7 +180,7 @@ export default function LancarGasto() {
     })
     limpar()
     carregarUltimos()
-    if (modo === 'ver') navigate('/lancamentos')
+    if (modo === 'ver') navigate(futuro ? '/contas' : '/lancamentos')
   }
 
   const onKeyGlobal = (ev: KeyboardEvent<HTMLFormElement>) => {
@@ -190,8 +199,8 @@ export default function LancarGasto() {
     setForn(f); setTexto(f ? nomeFornecedor(f) : nomeFornecedor(l.suppliers))
     escolherCategoria(l.category_id); setSugerida(false)
     setValor(l.amount_cents); setForma(l.payment_method); setData(hojeIso()); setErros({})
-    // repetir copia só fornecedor, tipo, valor e pagamento: vencimento, nota, fotos e aviso de duplicidade começam limpos
-    setVencimento(''); setNota(''); setFotos([]); setDuplicado(false); criadoRef.current = null
+    // repetir copia só fornecedor, tipo, valor e pagamento: data, nota, fotos e aviso de duplicidade começam limpos
+    setNota(''); setFotos([]); setDuplicado(false); criadoRef.current = null
     setTimeout(() => refValor.current?.focus(), 0)
   }
 
@@ -218,12 +227,19 @@ export default function LancarGasto() {
                   {data === o.v && <Check className="mr-1.5 inline size-5" aria-hidden />}{o.r}
                 </button>
               ))}
-              <label className={cn('flex h-12 cursor-pointer items-center gap-2 rounded-full border-2 px-5 text-rotulo font-semibold transition-colors', data !== hoje && data !== ontem ? 'border-laranja bg-mostarda/20' : 'border-border bg-card hover:bg-accent')}>
+              {/* o botão todo abre o calendário; sem select-none, tocar no texto o selecionava e abria o menu do navegador */}
+              <label onClick={(e) => {
+                if (e.target === refData.current) return
+                e.preventDefault()
+                try { refData.current?.showPicker() } catch { refData.current?.focus() }
+              }} className={cn('flex h-12 cursor-pointer select-none items-center gap-2 rounded-full border-2 px-5 text-rotulo font-semibold transition-colors', data !== hoje && data !== ontem ? 'border-laranja bg-mostarda/20' : 'border-border bg-card hover:bg-accent')}>
                 <CalendarDays className="size-6" aria-hidden /> Outra data
-                <input type="date" value={data} max={hoje} onChange={(e) => e.target.value && setData(e.target.value)} className="w-[9.5rem] bg-transparent text-legenda font-semibold outline-none" aria-label="Escolher outra data" />
+                <input ref={refData} type="date" value={data} max={limiteData} onChange={(e) => { if (!e.target.value) return; setData(e.target.value); setDuplicado(false); setErros((x) => ({ ...x, data: undefined })) }} className="w-[9.5rem] bg-transparent text-legenda font-semibold outline-none" aria-label="Escolher outra data" />
               </label>
               <span className="numeros ml-auto text-corpo font-bold">{dataBR(data)}</span>
             </div>
+            {futuro && <p className="mt-2 text-legenda font-semibold text-alerta">Data no futuro: vai para “Contas do mês” como conta a pagar.</p>}
+            {erros.data && <p role="alert" className="mt-2 text-legenda font-semibold text-erro">{erros.data}</p>}
           </fieldset>
 
           {/* FORNECEDOR */}
@@ -309,7 +325,7 @@ export default function LancarGasto() {
           <div>
             <button type="button" aria-expanded={detalhes} onClick={() => setDetalhes(!detalhes)} className="flex min-h-12 items-center gap-2 rounded-campo px-1 text-left text-rotulo font-semibold text-primary hover:underline">
               <ChevronDown className={cn('size-6 shrink-0 transition-transform duration-150', detalhes && 'rotate-180')} aria-hidden />
-              <span>Mais detalhes <span className="font-normal text-muted-foreground">(pagamento, nota, vencimento, foto)</span></span>
+              <span>Mais detalhes <span className="font-normal text-muted-foreground">(pagamento, nota, foto)</span></span>
             </button>
             {detalhes && (
               <div className="mt-3 grid gap-5 rounded-campo bg-zebra p-4 sm:grid-cols-2 sm:p-5">
@@ -322,11 +338,6 @@ export default function LancarGasto() {
                 <div>
                   <Rotulo htmlFor="nota">Número da nota</Rotulo>
                   <input id="nota" maxLength={LIMITE.nota} value={nota} onChange={(e) => setNota(e.target.value)} className={cn(campoCls, 'mt-2')} />
-                </div>
-                <div>
-                  <Rotulo htmlFor="venc">Vencimento</Rotulo>
-                  <input id="venc" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className={cn(campoCls, 'mt-2')} />
-                  <p className="mt-1 text-legenda text-muted-foreground">Preencha só se ainda não pagou: vai para “Contas do mês”.</p>
                 </div>
                 <div className="sm:col-span-2">
                   <input ref={refFoto} type="file" accept={ANEXO_ACCEPT} multiple className="hidden" onChange={(e) => { const r = triarArquivos(Array.from(e.target.files ?? [])); if (r.aceitos.length || !r.motivo) setFotos(r.aceitos); if (r.motivo) toast.erro(r.motivo.titulo, r.motivo.dica); e.target.value = '' }} />
@@ -378,6 +389,21 @@ export default function LancarGasto() {
           )}
         </aside>
       </div>
+
+      {confirmarConta && (
+        <Janela titulo="É uma conta para pagar?" onFechar={() => setConfirmarConta(null)} largura="30rem">
+          <p className="text-corpo">A data <b>{dataBR(data)}</b> ainda não chegou. Vou salvar <b>{reais(valor)}</b> como <b>conta a pagar</b>, com vencimento nesse dia.</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button autoFocus variant="outline" size="lg" className="flex-1" onClick={() => setConfirmarConta(null)}>Voltar e corrigir</Button>
+            <Button size="lg" className="flex-1" onClick={() => {
+              const { modo, ignorarDuplicado } = confirmarConta
+              confirmadaRef.current = `${data}|${valor}`
+              setConfirmarConta(null)
+              salvar(modo, ignorarDuplicado)
+            }}>Sim, é para pagar</Button>
+          </div>
+        </Janela>
+      )}
     </AppShell>
   )
 }

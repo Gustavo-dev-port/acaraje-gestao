@@ -80,6 +80,7 @@
 }
 
 :root {
+  color-scheme: light; /* calendário e outros controles do navegador seguem o tema */
   --mostarda: oklch(0.765 0.152 77); /* #E8A423 */
   --laranja: oklch(0.622 0.174 41.5); /* #D9591F */
   --preto: oklch(0.209 0.01 52.9); /* #1C1714 */
@@ -124,6 +125,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.209 0.01 52.9);
   --foreground: oklch(0.96 0.016 82.8);
   --card: oklch(0.262 0.014 57.6);

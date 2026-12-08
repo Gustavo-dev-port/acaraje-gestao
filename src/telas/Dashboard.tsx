@@ -51,7 +51,7 @@ function Painel({ aba }: { aba: 'mes' | 'ano' }) {
     setCarregando(true) // ao trocar de ano, não mostra números do ano anterior como se fossem do novo
     Promise.all([
       // leitura paginada: o Supabase corta em 1.000 linhas e os totais ficariam errados sem aviso
-      todasLinhas<G>((de, ate) => supabase.from('expenses').select('amount_cents,status,category_id,date,suppliers(nickname,trade_name,legal_name)').is('deleted_at', null).neq('status', 'AwaitingConfirmation').gte('date', `${anoRef - 1}-12-01`).lte('date', `${anoRef}-12-31`).order('id').range(de, ate) as unknown as PromiseLike<{ data: G[] | null; error: unknown }>),
+      todasLinhas<G>((de, ate) => supabase.from('expenses').select('amount_cents,status,category_id,date,suppliers!expenses_supplier_id_fkey(nickname,trade_name,legal_name)').is('deleted_at', null).neq('status', 'AwaitingConfirmation').gte('date', `${anoRef - 1}-12-01`).lte('date', `${anoRef}-12-31`).order('id').range(de, ate) as unknown as PromiseLike<{ data: G[] | null; error: unknown }>),
       todasLinhas<R>((de, ate) => supabase.from('revenues').select('date,gross_cents,discounts_cents').gte('date', `${anoRef - 1}-12-01`).lte('date', `${anoRef}-12-31`).order('id').range(de, ate) as unknown as PromiseLike<{ data: R[] | null; error: unknown }>),
       supabase.from('category_goals').select('category_id,monthly_limit_cents').then((m) => { if (m.error) throw m.error; return m.data as { category_id: string; monthly_limit_cents: number }[] }),
     ]).then(([g, r, m]) => {

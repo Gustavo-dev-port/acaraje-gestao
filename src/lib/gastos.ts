@@ -17,8 +17,10 @@ export interface Gasto {
   suppliers: { nickname: string | null; trade_name: string | null; legal_name: string | null } | null
 }
 
+// Há duas ligações entre gasto e fornecedor no banco (a simples e a que confere a empresa): sem dizer qual usar,
+// o Supabase recusa a consulta inteira.
 export const GASTO_SEL =
-  'id,date,supplier_id,category_id,amount_cents,payment_method,invoice_number,due_date,status,notes,origin,deleted_at,recurrence_id,suppliers(nickname,trade_name,legal_name)'
+  'id,date,supplier_id,category_id,amount_cents,payment_method,invoice_number,due_date,status,notes,origin,deleted_at,recurrence_id,suppliers!expenses_supplier_id_fkey(nickname,trade_name,legal_name)'
 
 // valores guardados no banco (compatíveis com o app antigo) e o texto mostrado
 export const FORMAS: { valor: string; rotulo: string }[] = [

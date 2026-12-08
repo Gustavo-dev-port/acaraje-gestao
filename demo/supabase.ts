@@ -63,6 +63,7 @@ const DB: Record<string, Record<string, unknown>[]> = {
     { user_id: 'u1', role: 'dono', company_id: C, companies: { id: C, trade_name: 'Cantinho do Acarajé' }, profiles: { email: 'comercial@cantinhodoacaraje.com' } },
     { user_id: 'u2', role: 'confianca', company_id: C, companies: { id: C, trade_name: 'Cantinho do Acarajé' }, profiles: { email: 'maria@exemplo.com' } },
   ],
+  profiles: [{ id: 'u1', email: 'comercial@cantinhodoacaraje.com' }, { id: 'u2', email: 'maria@exemplo.com' }],
   member_invites: [{ id: 'i1', email: 'novo@exemplo.com', role: 'socio' }],
   ingredients: [{ id: 'g1', name: 'Camarão seco', unit: 'kg', active: true }, { id: 'g2', name: 'Feijão-fradinho', unit: 'kg', active: true }, { id: 'g3', name: 'Azeite de dendê', unit: 'l', active: true }],
   ingredient_prices: [{ id: 'pr1', ingredient_id: 'g1', date: iso(2), unit_cost_cents: 9000 }, { id: 'pr2', ingredient_id: 'g2', date: iso(2), unit_cost_cents: 1000 }, { id: 'pr3', ingredient_id: 'g3', date: iso(2), unit_cost_cents: 2500 }],

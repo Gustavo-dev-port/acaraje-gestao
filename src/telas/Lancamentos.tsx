@@ -11,7 +11,7 @@ import { todasLinhas } from '@/lib/paginar'
 import { AppShell } from '@/ui/AppShell'
 import { Button } from '@/ui/Button'
 import { IconeCategoria } from '@/ui/icones'
-import { Confirmacao, EstadoVazio, Selo, SeletorMes } from '@/ui/kit'
+import { Aviso, Confirmacao, EstadoVazio, Selo, SeletorMes } from '@/ui/kit'
 import GastoEditor, { SelectCategoria } from './GastoEditor'
 
 const TODOS = '_todos'
@@ -25,6 +25,7 @@ export default function Lancamentos() {
   const { mes, setMes, podeEditar, catPorId } = app
   const [linhas, setLinhas] = useState<Gasto[]>([])
   const [carregando, setCarregando] = useState(true)
+  const [erroCarga, setErroCarga] = useState(false)
   const [busca, setBusca] = useState('')
   const [fCat, setFCat] = useState(TODOS)
   const [fForn, setFForn] = useState(TODOS)
@@ -53,14 +54,17 @@ export default function Lancamentos() {
       })
       if (minha !== seq.current) return
       setLinhas(todas)
+      setErroCarga(false)
     } catch {
       if (minha !== seq.current) return
-      toast.erro('Não consegui carregar os lançamentos.', 'Confira a internet e tente de novo.')
+      // as linhas que estavam na tela podem ser de outro mês ou da lixeira: saem, junto com o total
+      setLinhas([])
+      setErroCarga(true)
     }
     setCarregando(false)
   }, [mes, lixeira])
 
-  useEffect(() => { setCarregando(true); carregar() }, [carregar])
+  useEffect(() => { setCarregando(true); setErroCarga(false); carregar() }, [carregar])
   useEffect(() => {
     const ch = supabase.channel('lanc-' + app.companyId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `company_id=eq.${app.companyId}` }, () => carregar())
@@ -171,7 +175,11 @@ export default function Lancamentos() {
         </div>
       )}
 
-      {carregando ? <p className="text-corpo text-muted-foreground">Carregando…</p> : lista.length === 0 ? (
+      {carregando ? <p className="text-corpo text-muted-foreground">Carregando…</p> : erroCarga ? (
+        <Aviso tipo="erro" acao={<Button variant="outline" onClick={() => { setCarregando(true); carregar() }}>Tentar de novo</Button>}>
+          Não consegui carregar os lançamentos. Confira a internet e tente de novo.
+        </Aviso>
+      ) : lista.length === 0 ? (
         lixeira ? <EstadoVazio titulo="A lixeira está vazia" texto="Quando você excluir um gasto, ele fica aqui por 30 dias." />
           : temFiltro ? <EstadoVazio titulo="Nada encontrado com esses filtros" acao={<Button variant="outline" onClick={limparFiltros}>Limpar filtros</Button>} />
           : <EstadoVazio titulo="Nenhum gasto neste mês ainda." texto="Que tal lançar o primeiro?" acao={<Link to="/" className="inline-flex h-14 items-center gap-2.5 rounded-campo bg-primary px-7 text-botao font-semibold text-primary-foreground"><PlusCircle className="size-6" /> Lançar o primeiro gasto</Link>} />

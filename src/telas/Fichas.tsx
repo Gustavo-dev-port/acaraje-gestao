@@ -5,9 +5,10 @@ import { cn } from '@/lib/cn'
 import { toast } from '@/lib/toast'
 import { nomeFornecedor, useApp } from '@/lib/ctx'
 import { dataBR, hojeIso, reais } from '@/lib/fmt'
+import { todasLinhas } from '@/lib/paginar'
 import { AppShell } from '@/ui/AppShell'
 import { Button } from '@/ui/Button'
-import { campoCls, CampoValor, Chip, Confirmacao, EstadoVazio, Janela, Rotulo } from '@/ui/kit'
+import { Aviso, campoCls, CampoValor, Chip, Confirmacao, EstadoVazio, Janela, Rotulo } from '@/ui/kit'
 import { LIMITE } from '@/lib/validar'
 
 type Un = 'kg' | 'g' | 'l' | 'ml' | 'un'
@@ -37,19 +38,29 @@ export default function Fichas() {
   const [prods, setProds] = useState<Prod[]>([])
   const [itens, setItens] = useState<Record<string, Item[]>>({})
 
+  const [situacao, setSituacao] = useState<'carregando' | 'ok' | 'erro'>('carregando')
+
   const carregar = useCallback(async () => {
-    const [a, b, c, d] = await Promise.all([
-      supabase.from('ingredients').select('id,name,unit,active').order('name'),
-      supabase.from('ingredient_prices').select('ingredient_id,date,unit_cost_cents').order('date', { ascending: false }),
-      supabase.from('products').select('id,name,kind,menu_category,sale_price_cents,target_cmv,instructions,version,active').order('name'),
-      supabase.from('recipe_items').select('product_id,ingredient_id,quantity,unit'),
-    ])
-    setIngs((a.data as Ing[]) ?? [])
-    setPrecos(((b.data as Preco[]) ?? []).map((p) => ({ ...p, unit_cost_cents: Number(p.unit_cost_cents) })))
-    setProds(((c.data as Prod[]) ?? []).map((p) => ({ ...p, target_cmv: p.target_cmv == null ? null : Number(p.target_cmv) })))
-    const m: Record<string, Item[]> = {}
-    for (const r of (d.data as (Item & { product_id: string })[]) ?? []) (m[r.product_id] ??= []).push({ ingredient_id: r.ingredient_id, quantity: Number(r.quantity), unit: r.unit })
-    setItens(m)
+    // Ou vem tudo, ou nada é mostrado: salvar uma ficha com a lista incompleta apagaria os ingredientes que faltaram.
+    const ler = <T,>(tabela: string, colunas: string, ordem: string, ascendente = true) => todasLinhas<T>((de, ate) =>
+      supabase.from(tabela).select(colunas).order(ordem, { ascending: ascendente }).order('id').range(de, ate) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>)
+    try {
+      const [a, b, c, d] = await Promise.all([
+        ler<Ing>('ingredients', 'id,name,unit,active', 'name'),
+        ler<Preco>('ingredient_prices', 'ingredient_id,date,unit_cost_cents', 'date', false),
+        ler<Prod>('products', 'id,name,kind,menu_category,sale_price_cents,target_cmv,instructions,version,active', 'name'),
+        ler<Item & { product_id: string }>('recipe_items', 'product_id,ingredient_id,quantity,unit', 'product_id'),
+      ])
+      setIngs(a)
+      setPrecos(b.map((p) => ({ ...p, unit_cost_cents: Number(p.unit_cost_cents) })))
+      setProds(c.map((p) => ({ ...p, target_cmv: p.target_cmv == null ? null : Number(p.target_cmv) })))
+      const m: Record<string, Item[]> = {}
+      for (const r of d) (m[r.product_id] ??= []).push({ ingredient_id: r.ingredient_id, quantity: Number(r.quantity), unit: r.unit })
+      setItens(m)
+      setSituacao('ok')
+    } catch {
+      setSituacao('erro')
+    }
   }, [])
   useEffect(() => { carregar() }, [carregar])
 
@@ -75,9 +86,14 @@ export default function Fichas() {
             className={cn('h-14 rounded-campo px-6 text-botao font-bold transition-colors duration-150', aba === v ? 'bg-preto text-farinha' : 'text-muted-foreground hover:bg-accent')}>{r}</button>
         ))}
       </div>
-      {aba === 'insumos'
-        ? <Insumos ings={ings} ultimo={ultimo} podeEditar={podeEditar} recarregar={carregar} />
-        : <Lista prods={prods} itens={itens} ings={ings} custoDe={custoDe} podeEditar={podeEditar} recarregar={carregar} />}
+      {situacao === 'carregando' ? <p className="text-corpo text-muted-foreground">Carregando…</p>
+        : situacao === 'erro' ? (
+          <Aviso tipo="erro" acao={<Button variant="outline" onClick={() => { setSituacao('carregando'); carregar() }}>Tentar de novo</Button>}>
+            Não consegui carregar as fichas e os insumos. Por segurança, não mostro dados incompletos.
+          </Aviso>
+        ) : aba === 'insumos'
+          ? <Insumos ings={ings} ultimo={ultimo} podeEditar={podeEditar} recarregar={carregar} />
+          : <Lista prods={prods} itens={itens} ings={ings} custoDe={custoDe} podeEditar={podeEditar} recarregar={carregar} />}
     </AppShell>
   )
 }

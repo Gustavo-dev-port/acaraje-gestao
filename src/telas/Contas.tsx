@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, CheckCheck, Hourglass, Pencil, Plus, Undo2 } from 'lucide-react'
 import { supabase } from '@/supabase'
 import { cn } from '@/lib/cn'
@@ -34,7 +34,9 @@ export default function Contas() {
   const mes = mesAtual()
   const hoje = hojeIso()
 
+  const seq = useRef(0)
   const carregar = useCallback(async () => {
+    const minha = ++seq.current // uma recarga antiga que chegar atrasada não traz de volta a conta já confirmada
     const [pend, doMes, r] = await Promise.all([
       supabase.from('expenses').select(GASTO_SEL).is('deleted_at', null).in('status', ['Pending', 'AwaitingConfirmation']).order('due_date', { ascending: true, nullsFirst: false }),
       supabase.from('expenses').select(GASTO_SEL).is('deleted_at', null).not('recurrence_id', 'is', null)
@@ -42,6 +44,7 @@ export default function Contas() {
         .or(`and(due_date.gte.${inicioMes(mes)},due_date.lte.${fimMes(mes)}),and(due_date.is.null,date.gte.${inicioMes(mes)},date.lte.${fimMes(mes)})`),
       supabase.from('recurrences').select('id,description,supplier_id,category_id,default_amount_cents,day_of_month,start_date,end_date,active,needs_confirmation').order('day_of_month'),
     ])
+    if (minha !== seq.current) return
     if (pend.error || doMes.error || r.error) { setErro(true); setCarregando(false); return }
     const mapa = new Map<string, Gasto>()
     for (const g of [...((pend.data as unknown as Gasto[]) ?? []), ...((doMes.data as unknown as Gasto[]) ?? [])]) mapa.set(g.id, g)
@@ -59,7 +62,8 @@ export default function Contas() {
     return () => { supabase.removeChannel(ch) }
   }, [companyId, carregar])
 
-  const valorDe = (g: Gasto) => valores[g.id] ?? g.amount_cents
+  // conta paga mostra sempre o que está gravado, mesmo que haja um valor digitado e não confirmado nesta tela
+  const valorDe = (g: Gasto) => (g.status === 'Paid' ? g.amount_cents : valores[g.id] ?? g.amount_cents)
   // o resumo e o "confirmar todas" valem só para o mês corrente; o resto aparece à parte
   const daMes = linhas.filter((g) => mesDaConta(g) === mes)
   const anteriores = linhas.filter((g) => mesDaConta(g) < mes && g.status !== 'Paid')
@@ -75,7 +79,10 @@ export default function Contas() {
     // uma única chamada no banco: todas as contas mudam juntas ou nenhuma muda
     const { error: erroLote } = await supabase.rpc('set_expenses_status', { p_items: alvos.map((g) => ({ id: g.id, status: 'Paid', amount_cents: valorDe(g) })) })
     if (erroLote) { carregar(); return toast.erro('Não confirmei nenhuma conta.', 'Nada foi alterado. Confira a lista e tente de novo.') }
-    setValores({})
+    // só as contas confirmadas perdem o valor digitado: o das outras continua no campo
+    const pagos = new Map(alvos.map((g) => [g.id, valorDe(g)]))
+    setLinhas((l) => l.map((g) => (pagos.has(g.id) ? { ...g, status: 'Paid', amount_cents: pagos.get(g.id)! } : g)))
+    setValores((x) => Object.fromEntries(Object.entries(x).filter(([id]) => !pagos.has(id))))
     toast.ok(ids.length > 1 ? `${ids.length} contas confirmadas!` : `${nomeFornecedor(alvos[0]?.suppliers)} confirmada`, {
       descricao: ids.length > 1 ? 'Elas já contam nos lançamentos do mês.' : reais(valorDe(alvos[0])),
       acao: { rotulo: 'Desfazer', fn: async () => {

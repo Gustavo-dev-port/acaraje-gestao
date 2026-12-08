@@ -14,10 +14,13 @@ import { LIMITE } from '@/lib/validar'
 export default function Categorias() {
   const app = useApp()
   const { grupos, subsDe, podeEditar } = app
-  const [metas, setMetas] = useState<Record<string, number>>({})
+  const [metas, setMetas] = useState<Record<string, number> | null>(null) // null: ainda não sei quais são as metas
+  const [erroMetas, setErroMetas] = useState(false)
   const [edit, setEdit] = useState<Partial<Cat> | null>(null)
 
-  const carregarMetas = () => supabase.from('category_goals').select('category_id,monthly_limit_cents').then(({ data }) => {
+  const carregarMetas = () => supabase.from('category_goals').select('category_id,monthly_limit_cents').then(({ data, error }) => {
+    if (error) { setMetas(null); setErroMetas(true); return }
+    setErroMetas(false)
     const m: Record<string, number> = {}
     for (const r of (data as { category_id: string; monthly_limit_cents: number }[]) ?? []) m[r.category_id] = r.monthly_limit_cents
     setMetas(m)
@@ -26,6 +29,19 @@ export default function Categorias() {
 
   if (!podeEditar) {
     return <AppShell titulo="Categorias"><Aviso tipo="atencao">Só o dono e os sócios mexem nas categorias.</Aviso></AppShell>
+  }
+
+  // sem as metas, o formulário abriria com a meta zerada e salvar a apagaria
+  if (!metas) {
+    return (
+      <AppShell titulo="Categorias">
+        {erroMetas ? (
+          <Aviso tipo="erro" acao={<Button variant="outline" onClick={() => { setErroMetas(false); carregarMetas() }}>Tentar de novo</Button>}>
+            Não consegui carregar as metas das categorias. Tente de novo antes de editar.
+          </Aviso>
+        ) : <p className="text-corpo text-muted-foreground">Carregando…</p>}
+      </AppShell>
+    )
   }
 
   return (
@@ -90,12 +106,13 @@ function FormCat({ inicial, meta, onFechar, onSalvo }: { inicial: Partial<Cat>; 
       if (error || !data) { setSalvando(false); return setErro(error?.code === '23505' ? 'Já existe uma categoria com esse nome nesse grupo.' : 'Não consegui salvar.') }
       id = data.id as string
     }
-    const meta = alvo > 0
+    // a meta só é gravada se a pessoa a mudou
+    const gravouMeta = alvo === meta ? null : alvo > 0
       ? await supabase.from('category_goals').upsert({ company_id: app.companyId, category_id: id!, monthly_limit_cents: alvo })
       : await supabase.from('category_goals').delete().eq('category_id', id!)
     await app.recarregar()
     setSalvando(false)
-    if (meta.error) { toast.erro('A categoria foi salva, mas não consegui salvar a meta.', 'Tente de novo.'); onSalvo(); return }
+    if (gravouMeta?.error) { toast.erro('A categoria foi salva, mas não consegui salvar a meta.', 'Tente de novo.'); onSalvo(); return }
     toast.ok('Categoria salva'); onSalvo()
   }
 

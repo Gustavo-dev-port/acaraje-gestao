@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { toast } from '@/lib/toast'
 import { nomeFornecedor, useApp } from '@/lib/ctx'
 import { abrirAnexo, ANEXO_ACCEPT, enviarAnexo, FORMAS, listarAnexos, removerAnexo, rotuloForma, triarArquivos, type Anexo, type Gasto } from '@/lib/gastos'
+import { nomeMes } from '@/lib/fmt'
 import { Button } from '@/ui/Button'
 import { campoCls, CampoValor, Chip, Janela, Rotulo } from '@/ui/kit'
 import { LIMITE } from '@/lib/validar'
@@ -51,6 +52,10 @@ export default function GastoEditor({ gasto, titulo = 'Editar gasto', onFechar, 
     setErro('')
     if (valor <= 0) return setErro('Digite o valor. Ex.: 150,00')
     if (!cat) return setErro('Escolha a categoria.')
+    // o gerador cria uma conta fixa por mês pela data: levar esta para outro mês o faria lançá-la de novo
+    if (gasto.recurrence_id && data.slice(0, 7) !== gasto.date.slice(0, 7)) {
+      return setErro(`Esta é a conta fixa de ${nomeMes(gasto.date.slice(0, 7))}: a data precisa continuar nesse mês.${situacao === 'Paid' ? '' : ' Para pagar depois, mude o vencimento.'}`)
+    }
     setSalvando(true)
     const { error } = await supabase.from('expenses').update({
       amount_cents: valor, date: data, category_id: cat, supplier_id: fornId, payment_method: forma,

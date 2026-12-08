@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, type Role } from '@/supabase'
 import { AppProvider } from '@/lib/ctx'

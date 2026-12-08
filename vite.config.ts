@@ -39,6 +39,9 @@ export default defineConfig(({ mode, command }) => {
   }
   return {
     base: './',
+    // Os mesmos navegadores mínimos do Vite 6. A partir do Vite 7 o padrão subiu, e um celular antigo poderia abrir em branco.
+    // O CSS fica nos navegadores do Tailwind 4: sem isso o novo minificador reescreveria o CSS para os antigos.
+    build: { target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'], cssTarget: ['chrome111', 'safari16.4', 'firefox128'] },
     plugins: [react(), tailwindcss(), cspMeta()],
     resolve: {
       alias: [
